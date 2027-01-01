@@ -23,6 +23,25 @@ output = convert_structure(source, "pair.schem", strict=True)
 assert load_structure(output).name_at((1, 0, 0)) == "minecraft:gold_block"
 ```
 
+## Check a file first
+
+`structura-convert house.litematic --info` prints JSON without creating a file.
+Use the same information in Python to offer a region or palette picker.
+
+```python
+from structura_core import inspect_structure, load_structure
+
+info = inspect_structure("house.litematic")
+print(info.format, info.size, info.region_names)
+house = load_structure("house.litematic", region=info.region_names[0])
+```
+
+Dimensions are in X, Y, Z order. Litematica reports the combined bounds even
+when regions overlap. Java NBT and SNBT expose `palette_count`, with indices
+starting at zero. Other files report `None` for that field. A missing Java
+`data_version` also reads as `None`. Inspection reads NBT and checks the
+container. It skips translation and does not validate every region's blocks.
+
 ## Choose what to keep
 
 | Task | CLI option | Python keyword |

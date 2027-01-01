@@ -78,9 +78,8 @@ class Structure:
             if not isinstance(palettes, ListTag):
                 raise ValueError(f"invalid palettes in {self.path}")
             if not 0 <= palette_index < len(palettes):
-                raise ValueError(
-                    f"palette {palette_index} is unavailable in {self.path}"
-                )
+                choices = f"choose 0 to {len(palettes) - 1}" if palettes else "no palettes found"
+                raise ValueError(f"palette {palette_index} is unavailable in {self.path}, {choices}")
         self.palette_index = palette_index
         if any(not isinstance(palette, ListTag) for palette in palettes):
             raise ValueError(f"invalid palettes in {self.path}")

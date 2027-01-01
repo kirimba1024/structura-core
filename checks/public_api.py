@@ -2,13 +2,16 @@ from __future__ import annotations
 
 from pathlib import Path
 import warnings
+from structura_core import StructureInfo, inspect_structure
 from structura_core import ConversionWarning, Litematic, Mcstructure, Schematic, Structure, convert_structure, export_litematic, export_mcstructure, load_structure, save_structure
 
 
 def use_api(source: Path, data: bytes) -> tuple[Path, Structure]:
     warnings.filterwarnings("default", category=ConversionWarning)
     structure = Structure.from_bytes(data, max_nbt_bytes=1_000_000)
+    info: StructureInfo = inspect_structure(source)
     document = Litematic(source)
+    assert info.region_names == document.region_names
     region: str = document.region_names[0]
     structure = load_structure(source, region=region)
     structure = document.to_structure(region=region)

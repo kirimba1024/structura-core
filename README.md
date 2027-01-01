@@ -21,11 +21,12 @@ Add `--strict` to stop before writing if anything would be lost.
 ## Use Python
 
 ```python
-from structura_core import convert_structure, load_structure
+from structura_core import convert_structure, inspect_structure, load_structure
 
+print(inspect_structure("penguin.schem").size)  # (17, 18, 13)
 path = convert_structure("penguin.schem", "penguin.nbt", strict=True)
 penguin = load_structure(path)
-print(penguin.size)  # (17, 18, 13)
+print(penguin.name_at((8, 2, 6)))  # minecraft:snow_block
 ```
 
 Use a separate output path. A successful conversion replaces an existing file.
@@ -43,6 +44,7 @@ structura-convert garden.nbt winter.nbt --palette 2
 ```
 
 This saves winter alone. Leave out `--palette` to keep all three in a Java NBT copy.
+Use `structura-convert garden.nbt --info` or `inspect_structure("garden.nbt").palette_count` to check your options.
 Make pictures like these with [structura-render](https://github.com/kirimba1024/structura-render).
 
 ## Supported files

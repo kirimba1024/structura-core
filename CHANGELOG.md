@@ -2,6 +2,7 @@
 
 ## 0.6.7
 
+- Check dimensions, version, region names and palette count with `inspect_structure` or `structura-convert --info`.
 - Add opt-in Java block upgrades to 1.21.1 with `target_data_version=3955` on load and conversion.
   Ordinary conversions keep their existing version. Report unchanged entity schemas and lossy block mappings.
 - Read Alpha block layouts without Amulet. Resolve extended IDs through legacy registries.

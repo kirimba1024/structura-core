@@ -1,6 +1,7 @@
 """Structure containers, file selectors and normalized input."""
 
 import warnings
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Tuple
 
@@ -74,6 +75,32 @@ def open_document(path, *, region, palette_index, max_blocks, max_nbt_bytes, sou
     document = Schematic._from_loaded(root, path)
     document._source_version(source_data_version)
     return document
+
+
+@dataclass(frozen=True)
+class StructureInfo:
+    """File details and available choices for load_structure and convert_structure."""
+
+    format: str
+    size: Tuple[int, int, int]
+    data_version: Optional[int] = None
+    region_names: Tuple[str, ...] = ()
+    palette_count: Optional[int] = None
+
+
+def inspect_structure(path: PathInput, *, max_blocks: int = DEFAULT_MAX_BLOCKS,
+                      max_nbt_bytes: int = DEFAULT_MAX_NBT_BYTES) -> StructureInfo:
+    """List dimensions and selectors without merging regions or translating editions."""
+    doc = open_document(path, region=None, palette_index=None, max_blocks=max_blocks,
+                        max_nbt_bytes=max_nbt_bytes, source_data_version=None)
+    if isinstance(doc, Structure):
+        kind = "snbt" if doc.path.suffix.lower() == ".snbt" else "nbt"
+        return StructureInfo(kind, doc.size, doc.data_version, palette_count=len(doc.palettes_raw))
+    if isinstance(doc, Litematic):
+        return StructureInfo("litematic", doc.size, doc.data_version, region_names=doc.region_names)
+    if isinstance(doc, Schematic):
+        return StructureInfo("schem", doc.size, doc.data_version)
+    return StructureInfo("mcstructure" if isinstance(doc, Mcstructure) else "schematic", doc.size)
 
 
 def normalize(document, *, region, max_blocks, source_data_version, target_version, strict):

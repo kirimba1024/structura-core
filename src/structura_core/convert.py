@@ -2,6 +2,8 @@
 
 import argparse
 import math
+from dataclasses import asdict
+import json
 import sys
 import warnings
 from os import PathLike
@@ -15,7 +17,7 @@ from .bedrock import Mcstructure, export_mcstructure
 from .cli import run
 from .conversion_losses import ConversionWarning, conversion_losses, document_losses, palette_loss, typed_empty_list
 from .export_schematic import export_schematic
-from .formats import STRUCTURE_SUFFIXES, normalize, open_document
+from .formats import STRUCTURE_SUFFIXES, inspect_structure, normalize, open_document
 from .java_upgrade import check_target, upgrade
 from .limits import DEFAULT_MAX_BLOCKS, DEFAULT_MAX_NBT_BYTES, check_volume
 from .litematic import Litematic, export_litematic
@@ -113,7 +115,8 @@ def convert_structure(source: Union[str, PathLike[str], Structure], output: Unio
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("src", type=Path)
-    parser.add_argument("output", type=Path)
+    parser.add_argument("output", type=Path, nargs="?")
+    parser.add_argument("--info", action="store_true", help="show dimensions, regions and palette count as JSON")
     parser.add_argument("--region", help="one named Litematic region")
     parser.add_argument("--palette", type=int, help="export only this Java palette (zero-based)")
     parser.add_argument("--max-blocks", type=int, default=DEFAULT_MAX_BLOCKS)
@@ -123,6 +126,15 @@ def main(argv=None):
     parser.add_argument("--target-version", help="exact Java/Bedrock translation schema, e.g. 1.21.0; only for Bedrock conversion")
     parser.add_argument("--strict", action="store_true", help="reject data loss before writing")
     args = parser.parse_args(argv)
+    if args.info:
+        if (args.strict or any(value is not None for value in (args.output, args.region, args.palette,
+                args.source_data_version, args.target_version, args.target_data_version))):
+            parser.error("--info accepts an input path and optional size limits only")
+        info = run(lambda: inspect_structure(args.src, max_blocks=args.max_blocks, max_nbt_bytes=args.max_nbt_bytes))
+        print(json.dumps(asdict(info), ensure_ascii=False, indent=2))
+        return
+    if args.output is None:
+        parser.error("provide an output path or use --info to inspect the input")
     try:
         target_version = tuple(int(value) for value in args.target_version.split(".")) if args.target_version else None
         if target_version is not None and (len(target_version) != 3 or any(value < 0 for value in target_version)):

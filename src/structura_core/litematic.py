@@ -103,6 +103,15 @@ class _Region:
         return cls(name, nbt, position, size, minimum)
 
 
+def _bounds(prepared):
+    origin = tuple(min(item.minimum[axis] for item in prepared) for axis in range(3))
+    size = tuple(
+        max(item.minimum[axis] + item.size[axis] for item in prepared) - origin[axis]
+        for axis in range(3)
+    )
+    return origin, size
+
+
 def _merge_region(result, region, origin, palette_lookup):
     palette = compound_list(region.nbt.get("BlockStatePalette"), "BlockStatePalette")
     if not palette:
@@ -180,6 +189,12 @@ class Litematic:
             raise ValueError("Litematic Metadata must be a compound")
 
     @property
+    def size(self) -> Tuple[int, int, int]:
+        """Combined bounds, even if a region must be selected before loading."""
+        regions = [_Region.read(name, nbt) for name, nbt in self.root["Regions"].items()]
+        return _bounds(regions)[1]
+
+    @property
     def region_names(self) -> Tuple[str, ...]:
         return tuple(self.root["Regions"])
 
@@ -213,11 +228,7 @@ class Litematic:
             volume += math.prod(item.size)
             _check_volume(volume, max_blocks)
             prepared.append(item)
-        origin = tuple(min(item.minimum[axis] for item in prepared) for axis in range(3))
-        size = tuple(
-            max(item.minimum[axis] + item.size[axis] for item in prepared) - origin[axis]
-            for axis in range(3)
-        )
+        origin, size = _bounds(prepared)
         root = CompoundTag({
             "DataVersion": IntTag(self.data_version), "size": _list(vector(size, "combined size")),
             "palette": ListTag(), "blocks": ListTag([], 0), "entities": ListTag([], 0),
