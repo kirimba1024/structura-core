@@ -1,7 +1,6 @@
 """Native Sponge documents and normalized block/entity views."""
 
 import math
-from copy import deepcopy
 from pathlib import Path
 from typing import Optional, Tuple
 
@@ -21,7 +20,7 @@ from amulet_nbt import (
 from .blockstates import parse_state
 from .block_array import BlockArray
 from .limits import DEFAULT_MAX_BLOCKS, DEFAULT_MAX_NBT_BYTES, check_volume
-from .nbt_io import PathInput, load_root, write_root
+from .nbt_io import PathInput, copy_tag, load_root, write_root
 from .structure import Structure
 from .validation import compound, compound_list, int32, vector
 
@@ -89,12 +88,12 @@ def _payload(record, version, label):
     if not isinstance(identifier, StringTag) or not str(identifier):
         raise ValueError(f"{label} requires a nonempty string Id")
     if version == 3:
-        result = deepcopy(compound(record.get("Data", CompoundTag()), f"{label}.Data"))
+        result = copy_tag(compound(record.get("Data", CompoundTag()), f"{label}.Data"))
     else:
-        result = deepcopy(record)
+        result = copy_tag(record)
         result.pop("Id", None)
         result.pop("Pos", None)
-    result["id"] = deepcopy(identifier)
+    result["id"] = copy_tag(identifier)
     return result
 
 
@@ -115,9 +114,13 @@ class Schematic:
 
     @classmethod
     def from_root(cls, root: CompoundTag) -> "Schematic":
+        return cls._from_loaded(copy_tag(root), Path("<memory>"))
+
+    @classmethod
+    def _from_loaded(cls, root, path):
         result = cls.__new__(cls)
-        result.path = Path("<memory>")
-        result._document = deepcopy(root)
+        result.path = path
+        result._document = root
         result._read_header()
         return result
 
@@ -139,9 +142,10 @@ class Schematic:
         self.offset = vector(offset, "Schematic Offset")
         compound(self.root.get("Metadata", CompoundTag()), "Schematic Metadata")
 
-    def save(self, path: PathInput) -> Path:
+    def save(self, path: PathInput, *, max_blocks: int = DEFAULT_MAX_BLOCKS) -> Path:
         """Save the native document atomically without cross-format data loss."""
         self._read_header()
+        self.to_structure(max_blocks=max_blocks, data_version=1 if self.data_version is None else None)
         write_root(self._document, path, name="Schematic" if self.version < 3 and self.root is self._document else "")
         return Path(path)
 
@@ -149,16 +153,19 @@ class Schematic:
         self._read_header()
         return NamedTag(self._document).save_to(compressed=False)
 
+    def _source_version(self, supplied):
+        if supplied is None:
+            return self.data_version
+        version = int32(supplied, "source DataVersion")
+        if self.data_version is not None and version != self.data_version:
+            raise ValueError("source DataVersion disagrees with the document")
+        return version
+
     def to_structure(self, *, max_blocks: int = DEFAULT_MAX_BLOCKS,
                      data_version: Optional[int] = None) -> Structure:
         """Normalize local cells/entities; offset and biomes remain on this document."""
         self._read_header()
-        if data_version is not None:
-            data_version = int32(data_version, "source DataVersion")
-            if self.data_version is not None and data_version != self.data_version:
-                raise ValueError("source DataVersion disagrees with the document")
-        else:
-            data_version = self.data_version
+        data_version = self._source_version(data_version)
         if data_version is None:
             raise MissingSchematicDataVersion("Sponge v1 has no DataVersion; supply the source data_version explicitly")
         volume = math.prod(self.size)
@@ -172,7 +179,7 @@ class Schematic:
                   for state in palette.values()]
         result = Structure.from_root(CompoundTag({
             "DataVersion": IntTag(data_version), "size": _list(self.size),
-            "palette": ListTag(states), "blocks": ListTag(), "entities": ListTag(),
+            "palette": ListTag(states), "blocks": ListTag([], 0), "entities": ListTag([], 0),
         }))
         sx, sy, sz = self.size
         if blocks is not None:

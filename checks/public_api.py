@@ -18,7 +18,8 @@ def use_api(source: Path, data: bytes) -> tuple[Path, Structure]:
     if block and width > 0:
         written: int = save_structure(structure, "copy.nbt", structure.size)
         assert written >= 0
-    result = convert_structure(structure, "copy.schem", strict=True)
+    result = convert_structure(structure, "copy.schem", strict=True, target_data_version=3955)
+    structure = load_structure("copy.schem", target_data_version=3955)
     export_litematic(structure, "copy.litematic")
     result = convert_structure(structure, "copy.snbt", strict=True)
     structure = schematic.to_structure(data_version=1343)

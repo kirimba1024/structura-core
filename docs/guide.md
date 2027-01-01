@@ -3,7 +3,53 @@
 [Quick start and formats](https://github.com/kirimba1024/structura-core#readme)
 · [SNBT, Sponge v1 and Bedrock recipes](formats.md)
 
+## Try it without a download
+
+Run this in an empty directory. It creates a two-block Java structure, converts
+it to Sponge and reads it back.
+
+```python
+from pathlib import Path
+from structura_core import convert_structure, load_structure
+
+source = Path("pair.snbt")
+source.write_text(
+    '{DataVersion:3955,size:[2,1,1],'
+    'palette:[{Name:"minecraft:stone"},{Name:"minecraft:gold_block"}],'
+    'blocks:[{pos:[0,0,0],state:0},{pos:[1,0,0],state:1}]}',
+    encoding="utf-8",
+)
+output = convert_structure(source, "pair.schem", strict=True)
+assert load_structure(output).name_at((1, 0, 0)) == "minecraft:gold_block"
+```
+
+## Choose what to keep
+
+| Task | CLI option | Python keyword |
+|---|---|---|
+| Pick one Litematica region, required when regions overlap | `--region Main` | `region="Main"` |
+| Pick one Java palette, counted from zero | `--palette 0` | `palette_index=0` |
+| Supply the missing game version in Sponge v1 | `--source-data-version 1343` | `source_data_version=1343` |
+| Upgrade Java blocks to 1.21.1 | `--target-data-version 3955` | `target_data_version=3955` |
+| Reject reported losses | `--strict` | `strict=True` |
+
+A same-format copy without a selector retains the full document. Selecting a
+palette explicitly exports just that variant. Java conversion keeps the source
+`DataVersion` by default. [Block upgrades](https://github.com/kirimba1024/structura-core/blob/main/docs/formats.md#upgrade-java-blocks)
+are opt-in and leave entity NBT in its original schema.
+
+Python reports `ConversionWarning` for known losses. Typical examples include
+omitted cells becoming air in Sponge and typed empty lists becoming `[]` in
+SNBT. Strict mode raises `ValueError`. Use a separate destination. A successful
+conversion replaces an existing output file.
+
 ## Native conversion
+
+Use [Java block upgrades](formats.md#upgrade-java-blocks) to translate
+older block names and properties explicitly. `source_data_version` supplies
+missing input metadata. `target_data_version=3955` requests a Java upgrade.
+The separate `target_version` tuple selects a Bedrock translation schema.
+
 
 ```python
 from structura_core import Litematic, Structure, convert_structure, export_litematic, load_structure
@@ -24,11 +70,20 @@ is the output path.
 | Operation | Contract |
 |---|---|
 | Structure NBT save | Retains palettes, root metadata, block-record fields, block entities and entities. Repeated saves produce reproducible gzip bytes, not necessarily original bytes. |
-| Native Litematic/Sponge/Bedrock copy | Retains native layout, version and unknown fields without normalization. |
+| Native Litematic/Sponge/Bedrock/Alpha copy | Retains native layout, version and unknown fields without normalization. |
 | Cross-format conversion | Reports observed omissions with `ConversionWarning`; strict mode rejects them before writing. Missing cells, offsets and metadata follow each destination's rules. |
 
-Strict mode covers documented losses, not identical game-specific semantics
-in another format. Failed serialization preserves an existing output.
+Use distinct input and output paths. Failed serialization preserves the
+previous destination. Strict mode checks documented losses. Validate important
+builds in your target version of the game.
+
+The suffix selects binary NBT, UTF-8 SNBT or little-endian Bedrock NBT.
+The header identifies the container. `region` applies to Litematica and
+`palette_index` to Java structures. Even `palette_index=0` is an explicit
+selection when converting a file. Omit it for a full native copy. Selecting
+one of several palettes reports the omitted variants. When you pass a
+`Structure`, Java output keeps all its palettes and other formats use the
+active palette.
 
 ## Litematic
 
@@ -80,11 +135,21 @@ The standalone command is `structura-export-schematic house.nbt house.schem`.
 Native file readers and `Structure.from_bytes` limit input/decompressed NBT to
 256 MiB each, before parsing; the input limit also covers UTF-8 SNBT and native
 copies. Override `max_nbt_bytes` / `--max-nbt-bytes` for trusted larger inputs.
-Litematic/Sponge/Bedrock default to 2,000,000 cells (`max_blocks` / `--max-blocks`)
-before decoding or allocating arrays. These guards do not bound all parser
+`load_structure` and `convert_structure` default to 2,000,000 cells
+(`max_blocks` / `--max-blocks`). Sparse Java input counts block records.
+Litematica counts selected regions, validating each independently on native
+copy. Sponge, Bedrock and Alpha count the full box. These guards do not bound all parser
 allocations or total process memory. Invalid/truncated data raises `ValueError`.
 
 ## Legacy conversion and existing helpers
+
+Start with `structura-convert old.schematic house.schem`. The base install
+can read a block layout without entities or block entities. Core checks
+numeric IDs and the file's legacy registry against the Java 1.21.1 table.
+See [Alpha schematics](formats.md#alpha-schematics) for remapping limits.
+
+Use the optional Amulet adapter for legacy objects and for the dedicated
+`structura-convert-legacy` command.
 
 ```bash
 pip install 'structura-core[legacy]'
@@ -97,9 +162,9 @@ otherwise only paintings and item frames are retained. Custom namespaces,
 translated block-entity IDs and fractional entity positions are preserved.
 `--preserve-layout` remains accepted for compatibility.
 
-Geometric preparation is available through `structura-prepare-legacy` from
-[structura-geo](https://github.com/kirimba1024/structura-geo). It trims bounds,
-replaces bedrock, repairs panes/bars and selects interior/door-clearance air.
+For the reverse direction, `convert_structure("pair.nbt", "pair.schematic")`
+checks [Alpha export limits](formats.md#alpha-schematics) before writing.
+`structura-export-schematic` remains the dedicated Sponge `.schem` command.
 
 Legacy defaults come from `structura_core.version`: Java 1.21.1. Callers can
 pass another Amulet target. The optional Bedrock adapter defaults to 1.21.0;
@@ -122,5 +187,4 @@ and `nbt.py` re-exports their established entry points. `litematic.py`, `schemat
 and `bedrock.py` adapt native documents; `bedrock_translation.py` isolates the
 optional translator; `formats.py` selects readers and `convert.py` supplies the
 CLI. Native readers retain IDs/properties without a second Minecraft registry.
-Interactive editing belongs to `structura-edit`; existing helpers stay compatible.
 For development, install this package with `pip install -e '.[legacy,bedrock]'`.

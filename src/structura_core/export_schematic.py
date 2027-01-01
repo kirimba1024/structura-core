@@ -1,7 +1,6 @@
 """Export Structure NBT as Sponge Schematic v2, including entities."""
 
 import argparse
-from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
@@ -16,7 +15,7 @@ from amulet_nbt import (
     StringTag,
 )
 
-from .nbt_io import PathInput, write_root
+from .nbt_io import PathInput, copy_tag, write_root
 from .cli import run
 from .structure import Structure, state_key
 from .validation import vector
@@ -63,14 +62,14 @@ def schematic_root(src, *, offset=(0, 0, 0)):
             raise ValueError(f"block entity at {pos} has no id for Sponge export")
         if not isinstance(nbt["id"], StringTag) or not str(nbt["id"]):
             raise ValueError(f"block entity at {pos} needs a non-empty string id for Sponge export")
-        entry = deepcopy(nbt)
+        entry = copy_tag(nbt)
         entry["Id"] = StringTag(str(entry.pop("id")))
         entry["Pos"] = IntArrayTag(list(pos))
         block_entities.append(entry)
 
     entities = ListTag()
     for record in src.entities:
-        entry = deepcopy(record["nbt"])
+        entry = copy_tag(record["nbt"])
         if "id" not in entry:
             raise ValueError("entity has no id for Sponge export")
         if not isinstance(entry["id"], StringTag) or not str(entry["id"]):

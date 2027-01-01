@@ -13,6 +13,11 @@ def _directory(backup):
     return Path(backup).parent.parent / 'backup-blobs'
 
 
+def sync_file(path):
+    with path.open("r+b" if os.name == "nt" else "rb") as stream:
+        os.fsync(stream.fileno())
+
+
 def store(source, backup, expected, synchronize):
     folder = _directory(backup)
     folder.mkdir(exist_ok=True)
@@ -25,8 +30,7 @@ def store(source, backup, expected, synchronize):
             destination = folder / key
             if not destination.is_file() or hashlib.sha256(destination.read_bytes()).hexdigest() != key:
                 atomic_write(destination, data)
-                with destination.open('rb') as written:
-                    os.fsync(written.fileno())
+                sync_file(destination)
                 if hashlib.sha256(destination.read_bytes()).hexdigest() != key:
                     raise OSError('Backup page verification failed')
             pages.append(key)

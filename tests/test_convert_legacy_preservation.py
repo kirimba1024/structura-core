@@ -103,7 +103,7 @@ def test_failed_conversion_restores_amulet_logger(tmp_path, monkeypatch):
     logger = logging.getLogger("amulet")
     original = logger.level
     with pytest.raises(OSError, match="cannot open"):
-        convert("missing", str(tmp_path / "output.nbt"), 3955)
+        convert(str(legacy_file(tmp_path)), str(tmp_path / "output.nbt"), 3955)
     assert logger.level == original
 
 
@@ -127,6 +127,17 @@ def test_shared_loader_preserves_legacy_entities_and_enforces_limits(tmp_path, m
     with pytest.raises(ValueError, match="Legacy schematic"):
         convert_structure(path, output, strict=True)
     assert output.read_bytes() == b"keep"
-    with pytest.warns(ConversionWarning), pytest.raises(ValueError, match="max_blocks"):
+    with pytest.raises(ValueError, match="max_blocks"):
         load_structure(path, max_blocks=26)
     assert path.read_bytes() == original
+
+
+def test_amulet_never_reads_remapped_ids_as_their_low_byte(tmp_path):
+    path = legacy_file(tmp_path)
+    root = load_root(path)
+    root["SchematicaMapping"] = CompoundTag({"minecraft:glass": ShortTag(1)})
+    write_root(root, path, name="Schematic")
+    output = tmp_path / "result.nbt"
+    with pytest.raises(ValueError, match="remapped Alpha IDs"):
+        convert(str(path), str(output), 3955)
+    assert not output.exists()

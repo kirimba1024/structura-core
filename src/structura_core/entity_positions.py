@@ -1,7 +1,6 @@
-from copy import deepcopy
-
 from amulet_nbt import DoubleTag, IntTag, ListTag
 
+from .nbt_io import copy_tag
 from .validation import int32, vector
 
 HANGING_ENTITIES = frozenset({
@@ -10,7 +9,7 @@ HANGING_ENTITIES = frozenset({
 
 
 def block_entity_at(payload, position):
-    result = deepcopy(payload)
+    result = copy_tag(payload)
     for axis, coordinate in zip("xyz", position):
         if axis in result:
             result[axis] = IntTag(int32(coordinate, f"block entity {axis}"))
@@ -18,7 +17,7 @@ def block_entity_at(payload, position):
 
 
 def shift_entity(record, shift):
-    result = deepcopy(record)
+    result = copy_tag(record)
     position = vector(record["pos"], "entity position", integer=False)
     block = vector(record["blockPos"], "entity block position")
     result["pos"] = ListTag([DoubleTag(v + delta) for v, delta in zip(position, shift)])
@@ -29,7 +28,7 @@ def shift_entity(record, shift):
         nbt = result["nbt"]
         _shift_payload(nbt, shift)
         if "Pos" in nbt:
-            nbt["Pos"] = deepcopy(result["pos"])
+            nbt["Pos"] = copy_tag(result["pos"])
     return result
 
 

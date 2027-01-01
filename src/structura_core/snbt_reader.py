@@ -76,6 +76,8 @@ class _Reader:
         result = CompoundTag()
         while self.peek() != "}":
             key, _ = self.word()
+            if key in result:
+                raise ValueError(f"duplicate compound key {key!r} at position {self.index}")
             self.require(":")
             result[key] = self.value(depth)
             if self.peek() != ",":
@@ -102,7 +104,9 @@ class _Reader:
                 break
             self.index += 1
         self.require("]")
-        return typed[1]([int(value) for value in values]) if typed else ListTag(values)
+        if typed:
+            return typed[1]([int(value) for value in values])
+        return ListTag(values) if values else ListTag([], 0)
 
 
 def load_snbt(text):

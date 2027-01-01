@@ -6,7 +6,6 @@ bit stream (including entries crossing a 64-bit boundary), with X fastest.
 """
 
 import math
-from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Tuple
@@ -27,7 +26,7 @@ from .block_array import BlockArray
 from .section_array import SectionArray
 from .limits import DEFAULT_MAX_BLOCKS, DEFAULT_MAX_NBT_BYTES
 from .limits import check_volume as _check_volume
-from .nbt_io import PathInput, load_root, write_root
+from .nbt_io import PathInput, copy_tag, load_root, write_root
 from .structure import Structure
 from .validation import compound_list, int32, vector
 
@@ -114,7 +113,7 @@ def _merge_region(result, region, origin, palette_lookup):
         key = block.to_snbt()
         if key not in palette_lookup:
             palette_lookup[key] = len(result.palette_raw)
-            result.palette_raw.append(deepcopy(block))
+            result.palette_raw.append(copy_tag(block))
         remap.append(palette_lookup[key])
     delta = tuple(v - o for v, o in zip(region.minimum, origin))
     sx, sy, sz = region.size
@@ -128,13 +127,13 @@ def _merge_region(result, region, origin, palette_lookup):
         pos = tuple(v + d for v, d in zip(local, delta))
         if pos in result.block_nbt:
             raise ValueError(f"duplicate Litematic tile entity at {pos}")
-        nbt = deepcopy(raw)
+        nbt = copy_tag(raw)
         nbt.update(_position(pos))
         result.block_nbt[pos] = nbt
     for raw in compound_list(region.nbt.get("Entities", ListTag()), "Entities"):
         local = vector(raw.get("Pos"), "Litematic entity Pos", integer=False)
         pos = tuple(v + p - o for v, p, o in zip(local, region.position, origin))
-        nbt = deepcopy(raw)
+        nbt = copy_tag(raw)
         nbt["Pos"] = _list(pos, DoubleTag)
         result.entities.append(CompoundTag({
             "pos": _list(pos, DoubleTag),
@@ -157,9 +156,13 @@ class Litematic:
 
     @classmethod
     def from_root(cls, root: CompoundTag) -> "Litematic":
+        return cls._from_loaded(copy_tag(root), Path("<memory>"))
+
+    @classmethod
+    def _from_loaded(cls, root, path):
         result = cls.__new__(cls)
-        result.path = Path("<memory>")
-        result.root = deepcopy(root)
+        result.path = path
+        result.root = root
         result._validate_header()
         return result
 
@@ -180,9 +183,11 @@ class Litematic:
     def region_names(self) -> Tuple[str, ...]:
         return tuple(self.root["Regions"])
 
-    def save(self, path: PathInput) -> Path:
+    def save(self, path: PathInput, *, max_blocks: int = DEFAULT_MAX_BLOCKS) -> Path:
         """Atomically save all native NBT, including fields unused by rendering."""
         self._validate_header()
+        for name in self.region_names:
+            self.to_structure(region=name, max_blocks=max_blocks)
         write_root(self.root, path)
         return Path(path)
 
@@ -215,7 +220,7 @@ class Litematic:
         )
         root = CompoundTag({
             "DataVersion": IntTag(self.data_version), "size": _list(vector(size, "combined size")),
-            "palette": ListTag(), "blocks": ListTag(), "entities": ListTag(),
+            "palette": ListTag(), "blocks": ListTag([], 0), "entities": ListTag([], 0),
         })
         result = Structure.from_root(root)
         result.present = BlockArray.empty(size) if math.prod(size) <= max_blocks else SectionArray(size)
@@ -247,7 +252,7 @@ def export_litematic(src: Structure, destination: PathInput, *, name: Optional[s
         key = entry.to_snbt()
         if key not in lookup:
             lookup[key] = len(palette)
-            palette.append(deepcopy(entry))
+            palette.append(copy_tag(entry))
         remap.append(lookup[key])
     missing = 0
     if len(src.present) < count:
@@ -265,13 +270,13 @@ def export_litematic(src: Structure, destination: PathInput, *, name: Optional[s
     tiles = ListTag()
     for pos, raw in src.block_nbt.items():
         _require_id(raw, f"block entity at {pos}")
-        nbt = deepcopy(raw)
+        nbt = copy_tag(raw)
         nbt.update(_position(pos))
         tiles.append(nbt)
     entities = ListTag()
     for record in src.entities:
         _require_id(record["nbt"], "entity")
-        nbt = deepcopy(record["nbt"])
+        nbt = copy_tag(record["nbt"])
         nbt["Pos"] = _list(vector(record["pos"], "entity position", integer=False), DoubleTag)
         entities.append(nbt)
     region_name = name if name is not None else Path(destination).stem

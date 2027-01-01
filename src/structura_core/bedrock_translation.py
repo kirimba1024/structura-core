@@ -2,7 +2,6 @@
 
 import warnings
 from collections import Counter
-from copy import deepcopy
 
 from amulet_nbt import CompoundTag, IntTag, ListTag, NamedTag, StringTag
 
@@ -10,6 +9,7 @@ from .blockstates import parse_state
 from .conversion_losses import ConversionWarning, _fields
 from .schematic import _list
 from .structure import Structure
+from .nbt_io import copy_tag
 from .validation import int32, vector
 
 
@@ -72,7 +72,7 @@ class _Bridge:
         spec = self.specification(version, block)
         if not spec.nbt_identifier:
             raise ValueError(f"block NBT has no translation for {block.namespaced_name}")
-        return self.BlockEntity(*spec.nbt_identifier, *position, NamedTag(deepcopy(payload)))
+        return self.BlockEntity(*spec.nbt_identifier, *position, NamedTag(copy_tag(payload)))
 
     def unpack(self, version, block):
         self.specification(version, block)
@@ -206,7 +206,7 @@ def import_bedrock(document, target_version, strict):
 
     bridge.get_raw = get_raw
     root = CompoundTag({"DataVersion": IntTag(bridge.target.data_version), "size": _list(document.size),
-                        "palette": ListTag(), "blocks": ListTag(), "entities": ListTag()})
+                        "palette": ListTag(), "blocks": ListTag([], 0), "entities": ListTag([], 0)})
     states = {}
     sx, sy, sz = document.size
     for index in range(sx * sy * sz):
@@ -223,7 +223,7 @@ def import_bedrock(document, target_version, strict):
             root["palette"].append(parse_state(state))
         record = CompoundTag({"pos": _list(local), "state": IntTag(states[state])})
         if entity is not None:
-            record["nbt"] = deepcopy(entity.nbt.compound)
+            record["nbt"] = copy_tag(entity.nbt.compound)
             record["nbt"]["id"] = StringTag(entity.namespaced_name)
             record["nbt"].update({axis: IntTag(value) for axis, value in zip("xyz", local)})
         root["blocks"].append(record)
@@ -275,7 +275,7 @@ def export_bedrock(src, target_version, strict):
                                             "version": IntTag(bridge.target.data_version)}))
             layers[layer][offset] = states[block]
         if entity is not None:
-            payload = deepcopy(entity.nbt.compound)
+            payload = copy_tag(entity.nbt.compound)
             payload["id"] = StringTag(entity.base_name)
             payload.update({axis: IntTag(value) for axis, value in zip("xyz", position)})
             position_data[str(offset)] = CompoundTag({"block_entity_data": payload})

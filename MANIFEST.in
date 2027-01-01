@@ -1,3 +1,6 @@
 recursive-include tests/fixtures *.litematic *.schem *.py
 recursive-include docs *.md *.json
+include docs/examples/bee.litematic docs/examples/penguin.schem docs/examples/garden.nbt
 include CHANGELOG.md
+include checks/build_alpha_palette.py
+include checks/build_java_upgrade.py

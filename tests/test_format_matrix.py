@@ -23,13 +23,12 @@ def common_structure(make_structure):
         size=(3, 2, 5), palette=states,
     )
     source.data_version = 3953
+    source._root["entities"] = ListTag([], 0)
     return source
 
 
 @pytest.fixture
-def legacy_source(tmp_path, monkeypatch):
-    pytest.importorskip("amulet")
-    monkeypatch.setenv("AMULET_LEVEL_CACHE_DIR", str(tmp_path / "amulet-cache"))
+def legacy_source(tmp_path):
     source = tmp_path / "legacy.schematic"
     write_root(CompoundTag({
         "Width": ShortTag(3), "Height": ShortTag(2), "Length": ShortTag(4),
@@ -67,6 +66,8 @@ def test_bedrock_routes_preserve_common_states_over_repeated_cycles(
 def test_legacy_import_reaches_every_writer_without_changing_common_blocks(
     tmp_path, legacy_source, structure_snapshot, target,
 ):
+    if target == ".mcstructure":
+        pytest.importorskip("amulet")
     original = legacy_source.read_bytes()
     output = tmp_path / f"converted{target}"
     output.write_bytes(b"previous")
@@ -94,12 +95,34 @@ def test_legacy_import_reaches_every_writer_without_changing_common_blocks(
 
 
 @pytest.mark.parametrize("source_suffix", (*WRITABLE_FORMATS, ".schematic"))
-def test_legacy_output_is_explicitly_unsupported_without_touching_files(tmp_path, source_suffix):
-    source = tmp_path / f"input{source_suffix}"
-    output = tmp_path / "output.schematic"
-    source.write_bytes(b"source must not be read")
-    output.write_bytes(b"previous")
-    with pytest.raises(ValueError, match="output must end in"):
-        convert_structure(source, output)
-    assert source.read_bytes() == b"source must not be read"
-    assert output.read_bytes() == b"previous"
+def test_every_input_can_write_alpha(tmp_path, make_structure, source_suffix):
+    if source_suffix == ".mcstructure":
+        pytest.importorskip("amulet")
+    palette = ("minecraft:stone", "minecraft:dirt", "minecraft:bedrock", "minecraft:air")
+    cells = [((x, y, z), (x + 3 * z + 2 * y) % 4) for y in range(2) for z in range(4) for x in range(3)]
+    source = make_structure(cells, size=(3, 2, 4), palette=palette)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConversionWarning)
+        path = convert_structure(source, tmp_path / f"input{source_suffix}")
+        before = path.read_bytes()
+        output = convert_structure(path, tmp_path / "out.schematic")
+    assert path.read_bytes() == before
+    from structura_core.nbt import load_root
+    root = load_root(output)
+    assert str(root["Materials"]) == "Alpha"
+    assert [int(root[k]) for k in ("Width", "Height", "Length")] == [3, 2, 4]
+    assert list(root["Blocks"]) == [(1, 3, 7, 0)[index] for _, index in cells]
+    assert list(root["Data"]) == [0] * len(cells)
+
+
+def test_alpha_written_by_core_loads_through_amulet(tmp_path, make_structure):
+    pytest.importorskip("amulet")
+    states = ("minecraft:stone", "minecraft:air", "minecraft:blue_concrete", "minecraft:oak_log[axis=x]")
+    source = make_structure([((x, 0, 0), x) for x in range(4)], size=(4, 1, 1), palette=states)
+    output = convert_structure(source, tmp_path / "blocks.schematic", strict=True)
+    from structura_core import Structure, state_key
+    from structura_core.convert_legacy import read_legacy
+
+    root, _ = read_legacy(str(output))
+    restored = Structure.from_root(root)
+    assert [state_key(restored.palette_raw[restored.present[x, 0, 0]]) for x in range(4)] == list(states)

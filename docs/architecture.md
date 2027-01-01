@@ -53,7 +53,26 @@ Saving without a shift preserves existing payload coordinates. `save_structure`
 remains available through both `structura_core` and `structura_core.nbt`.
 It returns the number of written block records.
 
+## Java block upgrades
+
+`java_upgrade` applies version-specific palette changes without rewriting cell
+indices. The installed table groups equivalent source schemas and translation
+rules across block names. Only an explicit upgrade to Java 1.21.1 loads it.
+Regenerate it with `python checks/build_java_upgrade.py /path/to/structura`.
+The generator reads `JavaHistorical`, the verified `JavaBlockSchemas` overrides
+and `BlockStates`. Each block records changes by starting DataVersion. A missing
+schema marks the removal of that block. Rules store the source properties and
+the destination state, omitting the name when it remains unchanged.
+
 ## Legacy conversion
+
+`alpha` validates native Alpha documents and encodes dense selections. The
+bidirectional index is generated from the verified Java 1.21.1 `LegacyStates`,
+`LegacyContext` and `BlockStates` tables. From this repository, run
+`python checks/build_alpha_palette.py /path/to/structura` to refresh it.
+The package ships one compact index shared by both directions. Block-only
+imports use the numeric `BlockArray` mapping. Files with objects go through
+the optional Amulet adapter after registry checks.
 
 `legacy_blocks` owns Amulet source lifetime, block translation and output records.
 `legacy_entities` normalizes entity records and restores sign text.

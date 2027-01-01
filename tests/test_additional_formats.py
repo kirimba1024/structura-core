@@ -37,6 +37,7 @@ def bedrock_root():
 
 def test_snbt_roundtrip_preserves_variants_metadata_entities_and_types(tmp_path, nbt_snapshot):
     src = structure()
+    src._root["entities"] = ListTag([], 0)
     src._root["custom"] = CompoundTag({"byte_array": ByteArrayTag([1, -2]), "int_array": IntArrayTag([3, 4]),
                                         "name": StringTag("Привет 🌍")})
     src.palettes_raw.append([parse_state("minecraft:gold_block")])

@@ -1,6 +1,7 @@
 import argparse
 from math import prod
 
+from .alpha import check_legacy_ids
 from .legacy_blocks import (
     amulet as amulet,
     block_to_state_compound as block_to_state_compound,
@@ -32,16 +33,18 @@ def _structure_root(data, entities, data_version):
 
 def read_legacy(src_path, data_version=DATA_VERSION, target_version=JAVA_VERSION, *,
                 quiet_errors=True, preserve_all_entities=True, max_blocks=DEFAULT_MAX_BLOCKS,
-                max_nbt_bytes=DEFAULT_MAX_NBT_BYTES):
+                max_nbt_bytes=DEFAULT_MAX_NBT_BYTES, legacy_root=None):
     data_version = int32(data_version, "DataVersion")
     if len(target_version) != 3 or any(part < 0 for part in target_version):
         raise ValueError(f"invalid Java target version: {target_version!r}")
     target_version = tuple(int32(part, "Java version component") for part in target_version)
+    if legacy_root is None:
+        legacy_root = load_root(src_path, max_nbt_bytes=max_nbt_bytes)
+    check_legacy_ids(legacy_root)
     with open_legacy(src_path, quiet_errors) as level:
         bounds = level.bounds(level.dimensions[0])
         if max_blocks is not None:
             check_volume(prod(hi - lo for lo, hi in zip(bounds.min, bounds.max)), max_blocks)
-        legacy_root = load_root(src_path, max_nbt_bytes=max_nbt_bytes)
         data = read_blocks(level, ("java", target_version), omit_air=False, replacements={})
         entities = _legacy_entities(legacy_root, preserve_all_entities)
         legacy_text = _legacy_tile_text(legacy_root)

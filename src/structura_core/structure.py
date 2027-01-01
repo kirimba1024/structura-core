@@ -1,4 +1,3 @@
-from copy import deepcopy
 from pathlib import Path
 from typing import Dict, List, MutableMapping, Optional, Set, Tuple, Union
 
@@ -12,7 +11,7 @@ from .blockstates import (
     validate_palette as _validate_palette,
 )
 from .limits import DEFAULT_MAX_NBT_BYTES
-from .nbt_io import PathInput, load_root, read_root
+from .nbt_io import PathInput, copy_tag, load_root, read_root
 from .validation import int32 as _integer, vector as _vector
 from .block_array import BlockArray
 from .section_array import SectionArray
@@ -41,18 +40,19 @@ class Structure:
     @classmethod
     def from_root(cls, root: CompoundTag, palette_index: int = 0) -> "Structure":
         """Read an owned copy of a Structure NBT compound without a temporary file."""
+        return cls._from_loaded(copy_tag(root), Path("<memory>"), palette_index)
+
+    @classmethod
+    def _from_loaded(cls, root, path, palette_index):
         result = cls.__new__(cls)
-        result.path = Path("<memory>")
-        result._read(deepcopy(root), palette_index)
+        result.path = path
+        result._read(root, palette_index)
         return result
 
     @classmethod
     def from_bytes(cls, data: bytes, palette_index: int = 0, *, max_nbt_bytes: int = DEFAULT_MAX_NBT_BYTES) -> "Structure":
         """Read raw or gzip-compressed NBT bytes."""
-        result = cls.__new__(cls)
-        result.path = Path("<memory>")
-        result._read(read_root(data, max_nbt_bytes=max_nbt_bytes), palette_index)
-        return result
+        return cls._from_loaded(read_root(data, max_nbt_bytes=max_nbt_bytes), Path("<memory>"), palette_index)
 
     def _read(self, root, palette_index):
         if not isinstance(root, CompoundTag):

@@ -2,6 +2,7 @@ import gzip
 import os
 import stat
 import zlib
+from copy import deepcopy
 from io import BytesIO
 from os import PathLike
 from pathlib import Path
@@ -10,6 +11,7 @@ from uuid import uuid4
 
 from amulet_nbt import (
     CompoundTag,
+    ListTag,
     NamedTag,
     NBTLoadError,
     load as load_nbt,
@@ -21,6 +23,15 @@ from .limits import DEFAULT_MAX_NBT_BYTES
 from .snbt_reader import load_snbt
 
 PathInput = Union[str, PathLike[str]]
+
+
+def copy_tag(tag):
+    """Copy nested NBT without losing the element type of an empty ListTag."""
+    if isinstance(tag, CompoundTag):
+        return CompoundTag({key: copy_tag(value) for key, value in tag.items()})
+    if isinstance(tag, ListTag) and (not tag or tag.list_data_type in (9, 10)):
+        return ListTag([copy_tag(value) for value in tag], tag.list_data_type)
+    return deepcopy(tag)
 
 
 def _check_byte_limit(limit):

@@ -139,5 +139,5 @@ def structure_root(data, entities, data_version):
         blocks.append(block)
     return CompoundTag({
         "DataVersion": IntTag(data_version), "size": ListTag([IntTag(value) for value in data.size]),
-        "palette": ListTag(data.palette_list), "blocks": blocks, "entities": ListTag(entities),
+        "palette": ListTag(data.palette_list), "blocks": blocks, "entities": ListTag(entities, 0),
     })

@@ -1,7 +1,6 @@
 """Bedrock structure documents; cross-edition translation is an optional extra."""
 
 import math
-from copy import deepcopy
 from pathlib import Path
 from typing import Tuple
 
@@ -9,7 +8,7 @@ from amulet_nbt import ByteTag, CompoundTag, IntTag, ListTag, StringTag
 
 from .blockstates import parse_state
 from .limits import DEFAULT_MAX_BLOCKS, DEFAULT_MAX_NBT_BYTES, check_volume
-from .nbt_io import PathInput, load_root, write_root
+from .nbt_io import PathInput, copy_tag, load_root, write_root
 from .structure import Structure
 from .validation import compound, compound_list, int32, vector
 
@@ -28,9 +27,13 @@ class Mcstructure:
 
     @classmethod
     def from_root(cls, root: CompoundTag, *, max_blocks: int = DEFAULT_MAX_BLOCKS) -> "Mcstructure":
+        return cls._from_loaded(copy_tag(root), Path("<memory>"), max_blocks)
+
+    @classmethod
+    def _from_loaded(cls, root, path, max_blocks):
         result = cls.__new__(cls)
-        result.path = Path("<memory>")
-        result.root = deepcopy(root)
+        result.path = path
+        result.root = root
         result.validate(max_blocks=max_blocks)
         return result
 

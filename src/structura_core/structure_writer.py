@@ -1,5 +1,4 @@
 from collections.abc import Iterable
-from copy import deepcopy
 from itertools import chain
 from numbers import Integral
 from typing import Tuple
@@ -8,7 +7,7 @@ from amulet_nbt import CompoundTag, IntTag, ListTag
 
 from .blockstates import parse_state, state_key
 from .entity_positions import block_entity_at, shift_entity
-from .nbt_io import PathInput, write_root
+from .nbt_io import PathInput, copy_tag, write_root
 from .structure import Position, State, Structure
 from .validation import int32, vector
 
@@ -64,12 +63,12 @@ def _write_blocks(src, size, shift, palettes, additions, replacements):
         if target in replacements:
             continue
         original = getattr(src, "_block_records", {}).get(pos, {})
-        block = CompoundTag({key: deepcopy(value) for key, value in original.items() if key not in {"pos", "state", "nbt"}})
+        block = CompoundTag({key: copy_tag(value) for key, value in original.items() if key not in {"pos", "state", "nbt"}})
         block["pos"] = ListTag([IntTag(value) for value in target])
         block["state"] = IntTag(index)
         if pos in src.block_nbt:
             payload = src.block_nbt[pos]
-            block["nbt"] = block_entity_at(payload, target) if any(shift) else deepcopy(payload)
+            block["nbt"] = block_entity_at(payload, target) if any(shift) else copy_tag(payload)
         blocks.append(block)
         written.add(target)
     for pos, state in chain(replacements.items(), additions.items()):
@@ -83,6 +82,10 @@ def _write_blocks(src, size, shift, palettes, additions, replacements):
     return blocks
 
 
+def _empty_type(previous):
+    return previous.list_data_type if isinstance(previous, ListTag) and not previous else 0
+
+
 def structure_root(src, size, shift=(0, 0, 0), additions=(), replacements=()):
     size = vector(size, "output size")
     shift = vector(shift, "shift")
@@ -90,7 +93,13 @@ def structure_root(src, size, shift=(0, 0, 0), additions=(), replacements=()):
         raise ValueError(f"invalid output size: {size}")
     if hasattr(src, "validate"):
         src.validate()
-    palettes = [ListTag(deepcopy(p)) for p in getattr(src, "palettes_raw", [src.palette_raw])]
+    original = getattr(src, "_root", {})
+    previous = original.get("palettes", [original.get("palette")])
+    palettes = [
+        ListTag([copy_tag(entry) for entry in entries],
+                _empty_type(previous[i]) if not entries and i < len(previous) else 0)
+        for i, entries in enumerate(getattr(src, "palettes_raw", [src.palette_raw]))
+    ]
     palette = palettes[getattr(src, "palette_index", 0)]
     addition_map = _collect_changes(additions, "addition", len(palette))
     replacement_map = _collect_changes(replacements, "replacement", len(palette))
@@ -101,7 +110,7 @@ def structure_root(src, size, shift=(0, 0, 0), additions=(), replacements=()):
     blocks = _write_blocks(src, size, shift, palettes, addition_map, replacement_map)
     entities = ListTag([shift_entity(record, shift) for record in src.entities])
     root = CompoundTag({
-        key: deepcopy(value) for key, value in getattr(src, "_root", {}).items()
+        key: copy_tag(value) for key, value in getattr(src, "_root", {}).items()
         if key not in {"DataVersion", "size", "blocks", "entities", "palettes", "palette"}
     })
     root.update({
@@ -110,10 +119,13 @@ def structure_root(src, size, shift=(0, 0, 0), additions=(), replacements=()):
         "blocks": blocks,
         "entities": entities,
     })
-    if "palettes" in getattr(src, "_root", {}):
+    for key in ("blocks", "entities"):
+        if not root[key]:
+            root[key] = ListTag([], _empty_type(original.get(key)))
+    if "palettes" in original:
         root["palettes"] = ListTag(palettes)
         if "palette" in src._root:
-            root["palette"] = deepcopy(src._root["palette"])
+            root["palette"] = copy_tag(src._root["palette"])
     else:
         root["palette"] = palette
     return root

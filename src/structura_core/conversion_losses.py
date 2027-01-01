@@ -2,12 +2,22 @@
 
 import math
 
+from amulet_nbt import CompoundTag, ListTag
+
 from .litematic import Litematic
 from .schematic import Schematic
 
 
 class ConversionWarning(UserWarning):
-    """An otherwise valid conversion omits source data."""
+    """A conversion can omit source data or leave version-specific data unchanged."""
+
+
+def typed_empty_list(tag):
+    if isinstance(tag, ListTag):
+        if not tag:
+            return tag.list_data_type != 0
+        return tag.list_data_type in (9, 10) and any(typed_empty_list(item) for item in tag)
+    return isinstance(tag, CompoundTag) and any(typed_empty_list(value) for value in tag.values())
 
 
 def _fields(mapping, retained):
@@ -60,6 +70,10 @@ def document_losses(document, region):
     return losses
 
 
+def palette_loss(src):
+    return f"{len(src.palettes_raw) - 1} alternative palette(s) while exporting palette {src.palette_index}"
+
+
 def conversion_losses(document, src, target, region):
     losses = document_losses(document, region)
     if any(getattr(src, "source_origin", (0, 0, 0))):
@@ -67,7 +81,7 @@ def conversion_losses(document, src, target, region):
     if target == ".nbt":
         return losses
     if len(src.palettes_raw) > 1:
-        losses.append(f"{len(src.palettes_raw) - 1} alternative palette(s)")
+        losses.append(palette_loss(src))
     unknown = _fields(src._root, ("DataVersion", "size", "palette", "palettes", "blocks", "entities"))
     if unknown:
         losses.append(f"Structure metadata: {unknown}")
@@ -81,6 +95,6 @@ def conversion_losses(document, src, target, region):
     if target == ".schem":
         if len(src.present) < math.prod(src.size):
             losses.append(f"{math.prod(src.size) - len(src.present)} omitted cell(s) become air")
-    if target in {".schem", ".mcstructure"} and any(_fields(entry, ("Name", "Properties")) for entry in src.palette_raw):
+    if target in {".schem", ".mcstructure", ".schematic"} and any(_fields(entry, ("Name", "Properties")) for entry in src.palette_raw):
         losses.append("additional palette-entry fields")
     return losses

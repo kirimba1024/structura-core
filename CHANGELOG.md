@@ -1,12 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.6.7
 
+- Add opt-in Java block upgrades to 1.21.1 with `target_data_version=3955` on load and conversion.
+  Ordinary conversions keep their existing version. Report unchanged entity schemas and lossy block mappings.
+- Read Alpha block layouts without Amulet. Resolve extended IDs through legacy registries.
+  Stop on unmapped IDs before they can be mistaken for the block in the low byte.
+- Write Alpha schematics for dense, representable builds. Verify doors, tall plants and leaf distances.
+  Copy native Alpha documents with their numeric IDs, extended bytes and unknown fields.
+- Select Java palettes explicitly, including zero, and reject selectors for the wrong container.
+  With no selector, native Java conversion keeps all variants and the original tag tree.
+- Check Java record counts, native Sponge payloads and every Litematica region before copying.
+  Protect the source and reject ambiguous headers, duplicate SNBT keys and same-file conversions.
+- Keep empty list types through nested NBT copies. Warn or fail in strict mode when SNBT loses a type.
 - Read SNBT in linear cursor order; preserve tag types and metadata.
 - Use gzip level 6 and avoid copying block fields that are replaced during writing.
 - Normalize Sponge/Litematic cells into numeric mappings without changing sparse or authored-air semantics.
 - Cache context-free Bedrock target translations while preserving loss counts and contextual fallback.
 - Keep optional Amulet out of base-only chunk checks and report expected CLI failures without tracebacks.
+- Fix Windows backup failures when syncing pages of large world files.
 - Preserve replacement permissions and allow verified backup restore after moving a world directory.
 - Share hashed 64 KiB backup pages for files of at least 1 MiB; retain all revisions and legacy manifests.
 - Do not transfer pillar axis properties to mushroom stems.
